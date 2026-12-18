@@ -35,5 +35,21 @@ export function passageRange(pageText, passage) {
   if (!normalized) return null
   const text = normalizePassage(pageText)
   const start = text.indexOf(normalized)
-  return start < 0 ? null : { start, end: start + normalized.length }
+  if (start >= 0) return { start, end: start + normalized.length }
+
+  // PDF extraction and the browser can disagree about punctuation and headers.
+  // Only highlight a long, unique verbatim run from the cited chunk.
+  const width = 48
+  let best = null
+  for (let i = 0; i + width <= normalized.length; i += 12) {
+    const anchor = normalized.slice(i, i + width)
+    const at = text.indexOf(anchor)
+    if (at < 0 || text.indexOf(anchor, at + 1) >= 0) continue
+    let left = at, right = at + width
+    while (left > 0 && text[left - 1] === normalized[i + left - at - 1]) left--
+    while (right < text.length && text[right] === normalized[i + right - at]) right++
+    if (!best || right - left > best.end - best.start) best = { start: left, end: right }
+    i += right - at - width
+  }
+  return best
 }

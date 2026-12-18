@@ -44,3 +44,11 @@ test('full-width Chunk markers and non-breaking spaces still require a matching 
   citationPlugin()(legacy)
   assert.equal(legacy.children[0].value, text)
 })
+test('a PDF extraction mismatch preserves a unique passage but not ambiguous snippets', () => {
+  const body = 'Chat history and drafts stay in the visitor’s browser and history is saved in localStorage.'
+  const page = 'Page 2 ' + body
+  assert.deepEqual(passageRange(page, 'Guide: ' + body + ' appendix'),
+    { start: 5, end: page.replace(/\s/g, '').length })
+  assert.equal(passageRange(body + body, 'Guide: ' + body), null)
+  assert.equal(passageRange('Common heading', 'Common heading missing details'), null)
+})
