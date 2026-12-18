@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import text
 
 from app.config import settings
-from app.database import engine
+from app.database import engine, log_database_failure
 
 router = APIRouter()
 
@@ -25,8 +25,8 @@ def health_ready():
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
         checks["database"] = True
-    except Exception:
-        pass
+    except Exception as exc:
+        log_database_failure("readiness", exc)
 
     # LLM check
     try:

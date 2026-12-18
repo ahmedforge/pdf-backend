@@ -68,6 +68,45 @@ def test_guest_disabled_is_user_safe(monkeypatch):
     assert 'temporarily unavailable' in response.json()['detail']
 
 
+def test_guest_database_outage_returns_safe_503_then_recovers(monkeypatch, caplog):
+    from unittest.mock import MagicMock
+    from sqlalchemy.exc import OperationalError
+
+    monkeypatch.setattr(settings, "guest_demo_document_id", 41)
+    session = MagicMock()
+    session.return_value.__enter__.return_value.scalar.side_effect = [
+        OperationalError("sample lookup", {}, Exception("private connection details")),
+        SimpleNamespace(id=41, owner_id=200),
+    ]
+    monkeypatch.setattr(guest_demo, "SessionLocal", session)
+    client = TestClient(app)
+    response = client.post("/auth/guest")
+    assert response.status_code == 503
+    assert response.headers["cache-control"] == "no-store"
+    assert "temporarily unavailable" in response.json()["detail"]
+    assert "access_token" not in response.json()
+    assert "guest sample lookup" in caplog.text
+    assert "private connection details" not in caplog.text + response.text
+    assert client.post("/auth/guest").status_code == 200
+
+
+def test_readiness_database_failure_is_diagnosable_without_secrets(monkeypatch, caplog):
+    from unittest.mock import Mock
+    from app.routers import health
+
+    error = Exception("private connection details")
+    error.sqlstate = "08006"
+    monkeypatch.setattr(health.engine, "connect", Mock(side_effect=error))
+    monkeypatch.setattr(settings, "groq_api_key", "test-only")
+    monkeypatch.setattr(health.httpx, "get", Mock())
+    response = TestClient(app).get("/health/ready")
+    assert response.status_code == 503
+    assert response.json()["detail"]["checks"] == {"database": False, "llm": True}
+    assert "SQLSTATE 08006" in caplog.text
+    assert "08006" not in response.text
+    assert "private connection details" not in caplog.text + response.text
+
+
 @pytest.mark.parametrize('method,path',[('GET','/files'),('GET','/download/41'),('POST','/files/41/ask'),('POST','/files/41/ask/stream')])
 def test_allowed_sample_routes(demo,method,path):
     assert guest_demo.authorize_guest({'sub':'200','guest_document_id':41},method,path)==41
