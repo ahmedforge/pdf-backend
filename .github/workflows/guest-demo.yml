@@ -1,0 +1,24 @@
+name: Public guest demo
+on:
+  schedule:
+    - cron: "23 5 * * 1,4"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  guest:
+    if: github.repository == 'ahmedforge/pdf-backend'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install httpx==0.28.1
+      - name: Check guest login and sample download, retry once after a cold start
+        run: |
+          url=https://pdf-rag-backend.lemontree-0d2266d5.centralindia.azurecontainerapps.io
+          python3 scripts/check_guest_demo.py "$url" || {
+            sleep 30
+            python3 scripts/check_guest_demo.py "$url"
+          }
